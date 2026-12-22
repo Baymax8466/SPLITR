@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "SPLITR",
+  "short_name": "SPLITR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#101210",
+  "theme_color": "#101210",
+  "description": "Shared expenses for the people you share life with.",
+  "icons": [
+    { "src": "/icons/splitr-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/splitr-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/splitr-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" }
+  ]
+}

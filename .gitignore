@@ -1,0 +1,21 @@
+# Dependencies and generated output
+node_modules/
+.next/
+out/
+build/
+.test-build/
+coverage/
+*.tsbuildinfo
+
+# Local and deployment secrets
+.env
+.env.*
+!.env.example
+.vercel/
+
+# OS/editor files
+.DS_Store
+*.log
+
+# Local pnpm store
+.pnpm-store/
