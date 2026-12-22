@@ -10,9 +10,9 @@ export async function loadCloudStore(client: SupabaseClient, session: Session): 
   const uid = session.user.id;
   const [groupsQ, membersQ, tripsQ, tripMembersQ, expensesQ, splitsQ, settlementsQ] = await Promise.all([
     client.from('groups').select('*').neq('category','Trip').order('created_at'),
-    client.from('group_members').select('group_id,user_id,role,profiles(display_name)'),
+    client.from('group_members').select('group_id,user_id,role,profiles(display_name,avatar_url)'),
     client.from('trips').select('*').order('created_at'),
-    client.from('trip_members').select('trip_id,user_id,role,profiles(display_name)'),
+    client.from('trip_members').select('trip_id,user_id,role,profiles(display_name,avatar_url)'),
     client.from('expenses').select('*').order('occurred_on', { ascending: false }),
     client.from('expense_participants').select('*'),
     client.from('settlements').select('*').order('created_at', { ascending: false }),
@@ -20,18 +20,18 @@ export async function loadCloudStore(client: SupabaseClient, session: Session): 
   for (const result of [groupsQ, membersQ, tripsQ, tripMembersQ, expensesQ, splitsQ, settlementsQ]) fail(result.error);
   const groups: Group[] = (groupsQ.data ?? []).map((g: Row) => ({
     id: g.id, name: g.name, kind: g.category ?? 'custom', description: g.description ?? '', startDate: g.starts_on ?? '', endDate: g.ends_on ?? '', members: (membersQ.data ?? []).filter((m: Row) => m.group_id === g.id).map((m: Row) => ({
-      id: localId(m.user_id, uid), name: m.profiles?.display_name ?? (m.user_id === uid ? session.user.email ?? 'You' : 'SPLITR member'), role: m.role,
+      id: localId(m.user_id, uid), name: m.profiles?.display_name ?? (m.user_id === uid ? session.user.email ?? 'You' : 'SPLITR member'), role: m.role, avatarUrl: m.profiles?.avatar_url ?? null,
     })),
   }));
   const trips: Trip[] = (tripsQ.data ?? []).map((t: Row) => ({
     id: t.id, name: t.name, kind: 'Trip', destination: t.destination ?? '', description: t.description ?? '',
     startDate: t.starts_on ?? '', endDate: t.ends_on ?? '', createdAt: t.created_at ?? '',
-    members: (tripMembersQ.data ?? []).filter((m: Row) => m.trip_id === t.id).map((m: Row) => ({ id: localId(m.user_id, uid), name: m.profiles?.display_name ?? 'SPLITR member', role: m.role })),
+    members: (tripMembersQ.data ?? []).filter((m: Row) => m.trip_id === t.id).map((m: Row) => ({ id: localId(m.user_id, uid), name: m.profiles?.display_name ?? 'SPLITR member', role: m.role, avatarUrl: m.profiles?.avatar_url ?? null })),
   }));
   const expenses: Expense[] = (expensesQ.data ?? []).map((e: Row) => ({
     id: e.id, groupId: e.trip_id ?? e.group_id, title: e.title, amountMinor: Number(e.amount_minor), revision: Number(e.version ?? 1),
     paidBy: localId(e.paid_by, uid), category: e.category ?? 'Other', date: e.occurred_on,
-    note: e.description ?? undefined,
+    note: e.description ?? undefined, tags: Array.isArray(e.tags) ? e.tags : [],
     shares: (splitsQ.data ?? []).filter((p: Row) => p.expense_id === e.id).map((p: Row) => ({ userId: localId(p.user_id, uid), amountMinor: Number(p.share_minor) })),
   }));
   const payments: Payment[] = (settlementsQ.data ?? []).map((p: Row) => ({
@@ -90,7 +90,7 @@ export async function persistCloudTransition(client: SupabaseClient, session: Se
     const isTrip = after.trips.some(t => t.id === expense.groupId);
     const { error } = await client.rpc('splitr_save_expense', { payload: {
       id: expense.id, group_id: isTrip ? null : expense.groupId, trip_id: isTrip ? expense.groupId : null,
-      title: expense.title, description: expense.note ?? null, amount_minor: expense.amountMinor,
+      title: expense.title, description: expense.note ?? null, tags: expense.tags ?? [], amount_minor: expense.amountMinor,
       paid_by: dbId(expense.paidBy, uid), category: expense.category, occurred_on: expense.date,
       expected_version: old?.revision ?? null,
       participants: expense.shares.map(sh => ({ user_id: dbId(sh.userId, uid), share_minor: sh.amountMinor })),
@@ -119,7 +119,7 @@ export async function createGroupInvite(client: SupabaseClient, groupId: string)
   fail(error);
   const row = Array.isArray(data) ? data[0] : data;
   if (!row?.invitation_token) throw new Error('Supabase returned no invitation token.');
-  return { id: row.invitation_id as string, trip: false, url: `${window.location.origin}/?join=${encodeURIComponent(`group.${row.invitation_token}`)}` };
+  return { id: row.invitation_id as string, trip: false, url: `${window.location.origin}/#join=${encodeURIComponent(`group.${row.invitation_token}`)}` };
 }
 
 export async function createTripInvite(client: SupabaseClient, tripId: string) {
@@ -127,7 +127,7 @@ export async function createTripInvite(client: SupabaseClient, tripId: string) {
   fail(error);
   const row = Array.isArray(data) ? data[0] : data;
   if (!row?.invitation_token) throw new Error('Supabase returned no invitation token.');
-  return { id: row.invitation_id as string, trip: true, url: `${window.location.origin}/?join=${encodeURIComponent(`trip.${row.invitation_token}`)}` };
+  return { id: row.invitation_id as string, trip: true, url: `${window.location.origin}/#join=${encodeURIComponent(`trip.${row.invitation_token}`)}` };
 }
 
 export async function revokeInvite(client: SupabaseClient, id: string, trip: boolean) {
@@ -145,6 +145,7 @@ export function subscribeCloud(client: SupabaseClient, onChange: () => void, onS
   const channel = client.channel(`splitr-cloud-${crypto.randomUUID()}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'groups' }, onChange)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'group_members' }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, onChange)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, onChange)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_members' }, onChange)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, onChange)

@@ -25,10 +25,19 @@ Apply the migration files once, in this exact order, through the Supabase SQL Ed
 2. `supabase/migrations/0002_multi_user_trips_invites.sql`
 3. `supabase/migrations/0003_accounts_and_secure_invites.sql`
 4. `supabase/migrations/0004_cloud_transactions_and_profiles.sql`
+5. `supabase/migrations/0005_financial_actor_authorization.sql`
+6. `supabase/migrations/0006_profile_realtime.sql`
+7. `supabase/migrations/0007_expense_tags.sql`
 
 Review the scripts against the target database before applying. Run them on a clean/staging database first and verify Table Editor, RLS policies, RPC permissions and Realtime publication membership. Do not rerun a migration that has already succeeded. Do not apply the chain to existing tables without an explicit schema/data reconciliation plan.
 
 The browser app supports email signup/login, persistent sessions, password recovery, secure group/trip invitation links, expense/split RPC writes, settlement recording and recipient confirmation, and RLS-filtered Realtime refreshes. Invitation acceptance requires an authenticated account. Group and trip membership cannot be added directly from the client; accounts join through invitations. A member with ledger history cannot be removed, so existing balances remain attributable.
+
+Migration `0005` is a new additive hardening patch: cloud expense changes require the payer or a workspace admin, and only the payer can create a settlement that the recipient then confirms. Existing installations that already applied `0001`–`0004` must apply only `0005`, once, after review. It has not been run against the live project from this workspace.
+
+Migration `0006` adds the existing `profiles` table to Supabase Realtime (when the publication exists) so a changed display name/avatar refreshes for shared members. It does not change profile RLS. Existing installations should review and apply `0005` then `0006`, once each; neither has been run here.
+
+Migration `0007` adds an optional, bounded `tags` array to expenses and updates the authorized expense-save RPC to persist it. Existing rows receive an empty tag list. It is additive and should be applied after `0005` and `0006` on this already-migrated project.
 
 ## Existing local data
 

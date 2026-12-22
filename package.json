@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "lint": "eslint app lib components",
-    "test": "tsc --target ES2020 --module commonjs --moduleResolution node --outDir .test-build lib/finance.ts lib/store.ts lib/auth-validation.ts && node --test lib/finance.test.cjs",
+    "test": "tsc --target ES2020 --module commonjs --moduleResolution node --outDir .test-build lib/finance.ts lib/store.ts lib/auth-validation.ts lib/profile-validation.ts lib/permissions.ts lib/expense-tags.ts && node --test lib/finance.test.cjs",
     "pwa:check": "node scripts/check-pwa.mjs"
   },
   "dependencies": {
